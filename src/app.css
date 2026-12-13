@@ -1,2 +1,69 @@
-@import 'tailwindcss/index.css';
-@config "../tailwind.config.cjs";
+@import '@fontsource-variable/inter';
+@import 'tailwindcss';
+
+@theme {
+	--font-sans: 'Inter Variable', system-ui, sans-serif;
+	--font-sans--font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01', 'ss03';
+}
+
+body {
+	color: #19243a;
+}
+button,
+summary {
+	cursor: pointer;
+}
+button:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+button:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+	outline: 2px solid #8465fa;
+	outline-offset: 2px;
+}
+a {
+	color: #5636be;
+}
+a:hover {
+	text-decoration: underline;
+}
+label {
+	display: grid;
+	gap: 0.4rem;
+	min-width: 0;
+	font-weight: 500;
+}
+input,
+select {
+	width: 100%;
+	min-width: 0;
+	border: 1px solid #cdd4e1;
+	border-radius: 0.5rem;
+	background: white;
+	padding: 0.55rem 0.7rem;
+	font: inherit;
+	font-weight: 400;
+	color: #142036;
+}
+input:focus,
+select:focus {
+	outline: 2px solid #7958de;
+	outline-offset: -1px;
+}
+select {
+	cursor: pointer;
+}
+@media (max-width: 40rem) {
+	input,
+	select {
+		font-size: 1rem;
+	}
+}
+@utility secondary {
+	@apply rounded-md px-2.5 py-1.5 text-sm font-medium text-violet-800 hover:bg-violet-50;
+}
+@utility group-title {
+	@apply text-lg font-semibold tracking-tight text-balance;
+}
