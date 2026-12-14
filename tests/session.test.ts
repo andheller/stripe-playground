@@ -1,3 +1,4 @@
+import { fields, shellCommand } from '../src/lib/checkout.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSession, defaults, newItem, snippet } from '../src/lib/session.ts';
@@ -105,6 +106,8 @@ test('Stripe SDK serializes the current Checkout API parameters to a local test 
 			const { path, body } = session as unknown as { path: string; body: string };
 			assert.equal(path, '/v1/checkout/sessions');
 			const params = new URLSearchParams(body);
+			assert.deepEqual([...fields(result.session)].sort(), [...params].sort());
+			assert.equal(Stripe.API_VERSION, '2026-11-18.endive');
 			assert.equal(params.get('mode'), mode);
 			assert.equal(params.get('allowed_payment_method_types[0]'), 'card');
 			assert.equal(
@@ -135,4 +138,18 @@ test('switching modes ignores incomplete controls that disappear', () => {
 			.ok,
 		true
 	);
+});
+
+test('quote Stripe Shell arguments and keep pasted commands to one line', () => {
+	const cmd = shellCommand({
+		mode: 'payment',
+		success_url: "https://example.com/a'b?x=1&y=2",
+		metadata: { text: 'one\ntwo' }
+	});
+	assert.ok(
+		cmd.startsWith('stripe checkout sessions create --stripe-version ' + Stripe.API_VERSION)
+	);
+	assert.ok(cmd.includes("'success_url=https://example.com/a'\\''b?x=1&y=2'"));
+	assert.ok(cmd.includes("'metadata[text]=one two'"));
+	assert.equal(cmd.split('\n').length, 1);
 });

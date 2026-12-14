@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { dev } from '$app/env';
+	import { onMount, tick, untrack } from 'svelte';
+	import TestCheckout from './TestCheckout.svelte';
+	import { shellCommand } from './checkout.ts';
 	import { page } from '$app/state';
 	import {
 		buildSession,
@@ -12,15 +14,54 @@
 	} from './session.ts';
 
 	let { embed = false } = $props();
-	const base = page.url.origin + page.url.pathname;
+	let base = 'https://stripeplayground.vercel.app/' + untrack(() => (embed ? 'embed' : ''));
+	let ready = $state(false);
+	let framed = $state(false);
+	let testing = $state(false);
+	let panel: HTMLElement;
+	let incoming: Window | null = null;
+	onMount(() => {
+		base = window.location.origin + window.location.pathname;
+		draft = defaults(base);
+		framed = window.self !== window.top;
+		ready = true;
+		// Only the same-origin builder may hand off a draft. No keys or parameters in the URL.
+		function transfer(event: MessageEvent) {
+			if (event.origin !== window.location.origin || !event.source) return;
+			if (event.source === incoming && event.data === 'ready') {
+				incoming?.postMessage({ draft: $state.snapshot(draft) }, window.location.origin);
+				incoming = null;
+			} else if (
+				!framed &&
+				event.source === window.opener &&
+				event.data?.draft &&
+				buildSession(event.data.draft).ok
+			) {
+				draft = event.data.draft;
+				window.opener = null;
+				testing = true;
+			}
+		}
+		window.addEventListener('message', transfer);
+		if (!framed && window.opener && location.hash === '#test') {
+			window.opener.postMessage('ready', window.location.origin);
+		}
+		return () => window.removeEventListener('message', transfer);
+	});
 	let draft = $state(defaults(base));
-	let format = $state<'Node.js' | 'JSON'>('Node.js');
+	let format = $state<'Node.js' | 'JSON' | 'Stripe Shell'>('Node.js');
 	let result = $derived(buildSession(draft));
-	let code = $derived(result.ok ? snippet(result.session, format) : '');
+	let code = $derived(
+		!result.ok
+			? ''
+			: format === 'Stripe Shell'
+				? shellCommand(result.session)
+				: snippet(result.session, format)
+	);
 	let copiedCode = $state('');
 	let copied = $state('');
 	let failure = $state('');
-	let pending = $state(false);
+
 	function codeToken(token: string) {
 		return /^\d/.test(token) ? 'text-orange-300' : 'text-teal-200';
 	}
@@ -52,31 +93,25 @@
 		clearTimeout(copyTimer);
 		copyTimer = setTimeout(() => (copied = ''), 1800);
 	}
-	async function checkout() {
-		if (!result.ok || pending) return;
-		pending = true;
-		failure = '';
-		try {
-			const response = await fetch('/stripe/checkout', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(draft)
-			});
-			const body = await response.json();
-			if (!response.ok) {
-				failure = body.error;
-				return;
-			}
-			window.location.assign(body.url);
-		} catch {
-			failure = 'Could not reach the checkout server. Please retry.';
-		} finally {
-			pending = false;
+	function checkout() {
+		if (!result.ok) return;
+		if (!framed) {
+			testing = true;
+			return;
 		}
+		incoming = window.open('/#test', '_blank');
+		failure = incoming ? '' : 'Allow a new tab to open test checkout, or use Stripe Shell.';
+	}
+	async function showShell() {
+		format = 'Stripe Shell';
+		await tick();
+		panel.scrollIntoView({ block: 'nearest' });
+		panel.querySelector<HTMLButtonElement>('button[aria-pressed=true]')?.focus();
 	}
 </script>
 
 <main
+	inert={!ready}
 	class="isolate mx-auto max-w-6xl px-4 pb-12 antialiased sm:px-8 {embed
 		? 'pt-4'
 		: 'pt-10 sm:pt-14'}"
@@ -88,7 +123,7 @@
 					Stripe Checkout Playground
 				</h1>
 				<p class="mt-3 text-pretty text-slate-600">
-					Build a hosted Checkout Session and copy the server code. No API key needed.
+					Build a Checkout Session, try it in a Stripe sandbox, and copy the code.
 				</p>
 			</div>
 			<a
@@ -101,12 +136,12 @@
 			</a>
 		</header>
 	{/if}
-	{#if page.url.searchParams.get('success') === 'true'}
-		<p role="status" class="mb-6 rounded-lg bg-violet-50 p-4">
+	{#if ready && page.url.searchParams.get('success') === 'true'}
+		<p role="status" class="mb-6 rounded-lg bg-blue-50 p-4">
 			Returned to the success URL. Verify the session in your Stripe sandbox before treating it as
 			paid.
 		</p>
-	{:else if page.url.searchParams.get('cancel') === 'true'}
+	{:else if ready && page.url.searchParams.get('cancel') === 'true'}
 		<p role="status" class="mb-6 rounded-lg bg-slate-100 p-4">
 			Returned to the cancel URL. You can build another test session.
 		</p>
@@ -135,7 +170,7 @@
 					{#each Object.entries(modes) as [key, label] (key)}
 						<button
 							type="button"
-							class="rounded-lg py-2 text-sm font-medium text-slate-600 hover:text-violet-900 aria-pressed:bg-white aria-pressed:text-violet-800 aria-pressed:shadow-sm"
+							class="rounded-lg py-2 text-sm font-medium text-slate-600 hover:text-blue-900 aria-pressed:bg-white aria-pressed:text-blue-800 aria-pressed:shadow-sm"
 							aria-pressed={draft.mode === key}
 							onclick={() => setMode(key as Draft['mode'])}
 						>
@@ -206,7 +241,7 @@
 									{#each ['Custom price', 'Price ID'] as label, index (label)}
 										<button
 											type="button"
-											class="border-b-2 border-transparent py-1 text-sm font-medium text-slate-500 hover:text-violet-900 aria-pressed:border-violet-600 aria-pressed:text-violet-800"
+											class="border-b-2 border-transparent py-1 text-sm font-medium text-slate-500 hover:text-blue-900 aria-pressed:border-blue-600 aria-pressed:text-blue-800"
 											aria-pressed={item.saved === Boolean(index)}
 											onclick={() => (item.saved = Boolean(index))}
 										>
@@ -260,7 +295,7 @@
 								</p>
 							{:else}
 								<details>
-									<summary class="font-medium text-violet-800 hover:underline">
+									<summary class="font-medium text-blue-800 hover:underline">
 										Description and image
 									</summary>
 									<div class="mt-3 grid gap-3">
@@ -283,7 +318,7 @@
 				</section>
 			{/if}
 			<details class="border-y border-black/10 py-4">
-				<summary class="font-semibold hover:text-violet-800">Return URLs</summary>
+				<summary class="font-semibold hover:text-blue-800">Return URLs</summary>
 				<div class="mt-4 grid gap-4">
 					<label>Success URL<input name="success" type="url" bind:value={draft.success} /></label>
 					<label>
@@ -292,26 +327,32 @@
 				</div>
 			</details>
 			{#if !result.ok}<p role="alert" class="text-red-800">{result.error}</p>{/if}
-			{#if dev && !embed}
-				<button
-					type="button"
-					class="rounded-lg bg-violet-700 px-3 py-2 font-medium text-white hover:bg-violet-800"
-					disabled={!result.ok || pending}
-					onclick={checkout}
-				>
-					{pending ? 'Creating session…' : 'Open test checkout'}
-				</button>
-				{#if failure}<p role="alert" class="text-red-800">{failure}</p>{/if}
-			{/if}
 		</div>
-
-		<section class="min-w-0 lg:sticky lg:top-5">
-			<div class="overflow-clip rounded-2xl bg-[#14192c] text-white">
+		<section bind:this={panel} class="min-w-0 lg:sticky lg:top-5">
+			<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+				<div class="grid gap-0.5">
+					<span class="text-sm text-slate-600">
+						{draft.mode === 'setup' ? 'Setup' : 'Subtotal'}
+					</span>
+					<strong class="text-lg tracking-tight tabular-nums">{total}</strong>
+				</div>
+				<button type="button" class="primary" disabled={!ready || !result.ok} onclick={checkout}>
+					Try test checkout{framed ? ' ↗' : ''}
+				</button>
+			</div>
+			{#if failure}<p role="alert" class="mb-3 text-sm text-red-800">{failure}</p>{/if}
+			{#if testing && !framed && result.ok}<TestCheckout
+					dismiss={() => (testing = false)}
+					session={result.session}
+					{total}
+					{showShell}
+				/>{/if}
+			<div class="overflow-clip rounded-2xl bg-[#0b2039] text-white">
 				<div
 					class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-4 sm:px-5"
 				>
 					<div class="flex gap-1">
-						{#each ['Node.js', 'JSON'] as tab (tab)}
+						{#each ['Node.js', 'JSON', 'Stripe Shell'] as tab (tab)}
 							<button
 								type="button"
 								class="rounded-md px-3 py-1.5 text-sm font-medium text-slate-300 hover:text-white aria-pressed:bg-white/10 aria-pressed:text-white"
@@ -323,7 +364,7 @@
 						{/each}
 					</div>
 					<button
-						class="rounded-lg bg-violet-600 px-3 py-2 text-sm font-medium hover:bg-violet-500"
+						class="rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium hover:bg-blue-600"
 						type="button"
 						disabled={!code}
 						onclick={copy}
@@ -343,32 +384,40 @@
 				{:else}
 					<p class="p-6 text-pretty text-orange-200">{result.error}</p>
 				{/if}
-				<div
-					class="flex items-center justify-between gap-3 border-t border-white/10 px-5 py-4 text-sm"
-				>
-					<span class="text-slate-300">{draft.mode === 'setup' ? 'Setup' : 'Subtotal'}</span>
-					<strong class="tabular-nums">{total}</strong>
-				</div>
 			</div>
-			<details class="mt-5 text-slate-600 sm:text-sm/6">
-				<summary class="font-semibold text-violet-800 hover:underline">Run a test session</summary>
-				<p class="mt-2">
-					Save the Node.js example as <code>checkout.mjs</code>. Run
-					<code>npm install stripe@23</code>
-					and set <code>STRIPE_SECRET_KEY</code> in your terminal to a
-					<a href="https://docs.stripe.com/keys">test secret key</a>. Run
-					<code>node checkout.mjs</code>
-					and open the printed URL. In a web app, return the URL to the browser and call
-					<code>window.location.assign(url)</code>.
+			{#if format === 'Stripe Shell'}
+				<div class="mt-4 text-sm/6 text-slate-700">
+					<h2 class="font-semibold">Run in your browser</h2>
+					<ol class="mt-1 list-decimal space-y-1 pl-5">
+						<li>
+							Copy the command. Open <a
+								href="https://dashboard.stripe.com/test/workbench/shell"
+								target="_blank"
+								rel="noreferrer"
+							>
+								Stripe Workbench ↗
+							</a> in a sandbox.
+						</li>
+						<li>Paste it in Shell and press Enter.</li>
+						<li>
+							Open the returned <code>url</code> and use a
+							<a href="https://docs.stripe.com/testing" target="_blank" rel="noreferrer">
+								test card
+							</a>.
+						</li>
+					</ol>
+				</div>
+			{:else}
+				<p class="mt-4 text-sm/6 text-slate-600">
+					Prefer to keep your key in Stripe? <button
+						type="button"
+						class="font-medium text-blue-700 hover:underline"
+						onclick={showShell}
+					>
+						Run in Stripe Shell
+					</button>
 				</p>
-				<p class="mt-2">
-					Use a <a href="https://docs.stripe.com/testing">test card</a>. Stripe checks account
-					eligibility and currency limits. A return URL alone does not prove payment.
-					<a href="https://docs.stripe.com/checkout/fulfillment">
-						Verify fulfillment with webhooks
-					</a>.
-				</p>
-			</details>
+			{/if}
 		</section>
 	</div>
 	{#if !embed}

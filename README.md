@@ -1,28 +1,35 @@
 # Stripe Checkout Playground
 
-[Build a hosted Checkout Session](https://stripeplayground.vercel.app/) and copy the generated Node.js example or JSON. The public site builds requests in your browser. It never asks for a Stripe key. The compact [/embed](https://stripeplayground.vercel.app/embed) route uses the same builder.
+[Try a test checkout](https://stripeplayground.vercel.app/) for a one-time payment, subscription or saved payment method. The playground is a static site. It builds the request in your browser and has no session endpoint, server credentials or payment database.
 
-## Try it
+## Try it in a browser
 
-1. Choose Payment for one-time purchases, Subscription for recurring billing, or Setup to save a payment method without charging it.
-2. For a custom price, enter the amount in major currency units. For example, USD 12.34 becomes 1234 and JPY 500 stays 500. Existing Price IDs must belong to your test account and match the mode, currency and interval. Stripe calculates their totals.
-3. Check the return URLs. The default URLs lead back to the playground. The success and cancel messages only describe which URL opened.
-4. Copy the Node.js sample into `checkout.mjs`. In a local project, install `stripe@23`, set `STRIPE_SECRET_KEY` in the server environment to a test secret, and run `node checkout.mjs`. Open the printed URL and use [Stripe test payment details](https://docs.stripe.com/testing).
+1. Choose Payment, Subscription or Setup. Enter prices in major units. For example, USD 12.34 becomes 1234 and JPY 500 stays 500. Existing Price IDs must belong to the same sandbox and match the mode, currency and interval.
+2. Review the return URLs and the generated request. Choose one of the following ways to create a real sandbox session.
+   - **Try test checkout** opens a dialog. In an isolated sandbox, [create a disposable restricted key](https://docs.stripe.com/keys) with write access to Checkout Sessions. Enter the `rk_test_` key and choose **Open Stripe Checkout**. Revoke the key after testing.
+   - **Stripe Shell** keeps credentials in Stripe. Copy the command, open [Workbench](https://docs.stripe.com/workbench/shell) in a sandbox, paste into Shell and press Enter. Open the returned `url`.
+3. Use [test payment details](https://docs.stripe.com/testing) on Stripe's hosted page. Check the result in your sandbox. Anyone can visit the success URL, so it cannot confirm payment.
 
-Automatic payment methods use Stripe's eligibility rules. Selected methods use the [Checkout Sessions API](https://docs.stripe.com/api/checkout/sessions/create) filter `allowed_payment_method_types`. Stripe makes the final decision on payment methods, amount limits and existing prices. The JSON is the SDK parameter object. Stripe's HTTP API uses form encoding.
+The [embedded builder](https://stripeplayground.vercel.app/embed) opens a standalone tab for the key prompt. It passes only the cart and settings between same-origin windows. Allow popups for this step.
 
-## Run locally
+## How the browser handles the key
 
-Use Node 22.23.3 or a newer supported LTS and the pnpm version in package.json. TypeScript 6 matches the supported SvelteKit and svelte-check peer ranges.
+The direct test sends a form-encoded POST to `https://api.stripe.com/v1/checkout/sessions`. The restricted key goes in the Authorization header only. The playground clears the input on submission or dismissal and never saves the key in browser storage, URLs, generated code or logs. It rejects live, unrestricted and publishable keys. It only navigates to Stripe-hosted test sessions. A custom Checkout domain requires the Shell option.
+
+Restricted sandbox keys are still sensitive. Only use the direct option in a browser and on a site you trust. Page scripts, browser extensions and developer tools can see the key. Use Shell if you prefer to keep it out of the page. For real integrations, [keep credentials on your server](https://docs.stripe.com/keys-best-practices), set prices from trusted data and [verify fulfillment with webhooks](https://docs.stripe.com/checkout/fulfillment).
+
+## Request examples
+
+The Node.js tab shows a separate server integration example for `stripe@23`. JSON shows the SDK parameters. Stripe decides which [payment methods](https://docs.stripe.com/api/checkout/sessions/create) are eligible for the account, amount and currency. The Shell command uses the same API version as the installed SDK.
+
+## Develop and verify
+
+Use Node 22.23.3 or a newer supported LTS and the pnpm version in package.json. No environment variables are required.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev --host 127.0.0.1
 ```
-
-To launch a hosted test session directly from the local UI, put a sandbox secret beginning with `sk_test_` in `STRIPE_SECRET_KEY` in the ignored `.env.local` file. Restart the dev server, then choose **Open test checkout**. The local endpoint validates same-origin JSON, rebuilds the request from form fields and returns the hosted Session URL. Production builds disable this endpoint. Leave the Vercel environment keyless.
-
-## Verify
 
 ```sh
 pnpm lint
@@ -34,8 +41,4 @@ pnpm test:e2e
 pnpm preview
 ```
 
-The SDK tests use a loopback HTTP server. Browser tests start the production preview on port 4284. No Stripe account is required. The Vercel adapter builds a Node 24 function.
-
-## Integration notes
-
-Keep [secret keys on your server](https://docs.stripe.com/keys-best-practices). In an actual shop, look up trusted prices server-side, check quantities and permissions, and limit session creation. Send the hosted URL to the browser and use [standard navigation](https://docs.stripe.com/changelog/clover/2025-09-30/remove-redirect-to-checkout). Verify payment with [webhooks before fulfillment](https://docs.stripe.com/checkout/fulfillment).
+The unit tests compare the browser's form fields with the SDK against a loopback server. Playwright intercepts the Stripe endpoints and checks the redirect, failure handling, framed handoff and request builder. No Stripe account is required for automated tests. Vercel serves the static `build` directory with clean URLs.

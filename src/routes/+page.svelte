@@ -3,10 +3,10 @@
 </script>
 
 <svelte:head>
-	<title>Stripe Checkout Playground | Build a Checkout Session</title>
+	<title>Stripe Checkout Playground | Try a test checkout</title>
 	<meta
 		name="description"
-		content="Configure a Stripe Checkout Session for one-time payments, subscriptions or saved payment methods. Copy a Node.js example or JSON without entering API keys."
+		content="Configure a Stripe Checkout Session for one-time payments, subscriptions or saved payment methods. Try a hosted test checkout in your browser or copy the code."
 	/>
 	<link rel="canonical" href="https://stripeplayground.vercel.app/" />
 	<meta property="og:title" content="Stripe Checkout Playground" />

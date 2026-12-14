@@ -20,11 +20,11 @@ button:disabled {
 button:focus-visible,
 summary:focus-visible,
 a:focus-visible {
-	outline: 2px solid #8465fa;
+	outline: 2px solid #006fee;
 	outline-offset: 2px;
 }
 a {
-	color: #5636be;
+	color: #0759bf;
 }
 a:hover {
 	text-decoration: underline;
@@ -49,7 +49,7 @@ select {
 }
 input:focus,
 select:focus {
-	outline: 2px solid #7958de;
+	outline: 2px solid #006fee;
 	outline-offset: -1px;
 }
 select {
@@ -62,8 +62,11 @@ select {
 	}
 }
 @utility secondary {
-	@apply rounded-md px-2.5 py-1.5 text-sm font-medium text-violet-800 hover:bg-violet-50;
+	@apply rounded-md px-2.5 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-50;
 }
 @utility group-title {
 	@apply text-lg font-semibold tracking-tight text-balance;
+}
+@utility primary {
+	@apply rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800;
 }
